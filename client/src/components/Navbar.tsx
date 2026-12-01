@@ -11,12 +11,7 @@ import {
   LogOut,
 } from 'lucide-react'
 
-interface NavbarProps {
-  activePage: string
-  onNavigate: (page: string) => void
-}
-
-function Navbar({ activePage, onNavigate }: NavbarProps) {
+function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
@@ -147,13 +142,7 @@ function Navbar({ activePage, onNavigate }: NavbarProps) {
                     My Profile
                   </button>
 
-                  <button
-                    onClick={() => {
-                      onNavigate('Settings')
-                      setProfileOpen(false)
-                    }}
-                    className="flex items-center gap-3 w-full p-3 text-sm hover:bg-slate-100 rounded-lg"
-                  >
+                  <button className="flex items-center gap-3 w-full p-3 text-sm hover:bg-slate-100 rounded-lg">
                     <Settings size={17} />
                     Settings
                   </button>
@@ -199,23 +188,17 @@ function Navbar({ activePage, onNavigate }: NavbarProps) {
         {menuOpen && (
           <div className="md:hidden border-t border-slate-700 py-4 space-y-2">
 
-            {['Dashboard', 'Tasks', 'Analytics', 'Settings'].map((item) => (
-              <button
-                key={item}
-                aria-current={activePage === item ? 'page' : undefined}
-                className={`block w-full text-left px-4 py-3 text-sm rounded-lg ${
-                  activePage === item
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-300 hover:bg-slate-700 hover:text-white'
-                }`}
-                onClick={() => {
-                  onNavigate(item)
-                  setMenuOpen(false)
-                }}
-              >
-                {item}
-              </button>
-            ))}
+            {['Dashboard', 'Tasks', 'Documents', 'Team', 'Settings'].map(
+              (item) => (
+                <button
+                  key={item}
+                  className="block w-full text-left px-4 py-3 text-sm text-slate-300 hover:bg-slate-700 hover:text-white rounded-lg"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {item}
+                </button>
+              )
+            )}
 
           </div>
         )}

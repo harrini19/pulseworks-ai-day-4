@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from 'react'
+import { Routes, Route, useLocation, useNavigate } from 'react-router-dom'
 
 import Navbar from './components/Navbar'
 import Sidebar from './components/Sidebar'
@@ -8,187 +9,126 @@ import SystemBanner from './components/SystemBanner'
 import Dashboard from './pages/Dashboard'
 import Tasks from './pages/Tasks'
 import Analytics from './pages/Analytics'
-import SettingsPage from './pages/Settings'
-import type { SettingsPreferences } from './pages/Settings'
+import Settings from './pages/Settings'
 
-import type { Task } from './types/task'
+import type { Task, TaskFormData } from './types/task'
 
-const initialTasks: Task[] = [
-  {
-    id: '1',
-    title: 'Design dashboard interface',
-    description: 'Create the main dashboard layout and responsive components.',
-    priority: 'High',
-    status: 'In Progress',
-    dueDate: '2026-12-02',
-    assignedTo: 'Alex Morgan',
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: '2',
-    title: 'Prepare project documentation',
-    description: 'Document the project architecture and development workflow.',
-    priority: 'Medium',
-    status: 'Todo',
-    dueDate: '2026-12-05',
-    assignedTo: 'Sarah Lee',
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: '3',
-    title: 'Set up frontend components',
-    description: 'Build reusable React components for the workspace.',
-    priority: 'High',
-    status: 'Completed',
-    dueDate: '2026-11-25',
-    assignedTo: 'John Carter',
-    createdAt: new Date().toISOString(),
-  },
-]
-
-const pageHashes: Record<string, string> = {
-  Dashboard: '#/dashboard',
-  Tasks: '#/tasks',
-  Analytics: '#/analytics',
-  Settings: '#/settings',
-}
-
-function getPageFromHash() {
-  const hash = window.location.hash
-  const page = Object.entries(pageHashes).find(([, route]) => route === hash)
-  return page?.[0] ?? 'Dashboard'
-}
+import {
+  fetchTasks,
+  createTask,
+  updateTask,
+  deleteTask,
+} from './services/api'
 
 function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [activePage, setActivePage] = useState(getPageFromHash)
   const [openCreateForm, setOpenCreateForm] = useState(false)
-  const [settingsPreferences, setSettingsPreferences] =
-    useState<SettingsPreferences>({
-      emailNotifications: true,
-      taskReminders: true,
-    })
+  const [tasks, setTasks] = useState<Task[]>([])
 
-  // Shared task state: survives navigation between pages.
-  const [tasks, setTasks] = useState<Task[]>(initialTasks)
+  const navigate = useNavigate()
+  const location = useLocation()
 
+  // Load tasks from MongoDB when the application starts
   useEffect(() => {
-    const syncPageWithLocation = () => setActivePage(getPageFromHash())
-    window.addEventListener('hashchange', syncPageWithLocation)
+    const loadTasks = async () => {
+      try {
+        const data = await fetchTasks()
+        setTasks(data)
+      } catch (error) {
+        console.error('Failed to load tasks:', error)
+        alert('Unable to load tasks. Please check whether the backend is running.')
+      }
+    }
 
-    return () => window.removeEventListener('hashchange', syncPageWithLocation)
+    loadTasks()
   }, [])
 
-  const handleNavigate = (page: string) => {
-    setActivePage(page)
-    const hash = pageHashes[page]
-
-    if (hash && window.location.hash !== hash) {
-      window.location.hash = hash
-    }
-  }
-
   const handleCreateNew = () => {
-    handleNavigate('Tasks')
+    navigate('/tasks')
     setOpenCreateForm(true)
   }
 
-  const handleSaveTask = (updatedTask: Task) => {
-    setTasks((currentTasks) => {
-      const existingTask = currentTasks.some(
-        (task) => task.id === updatedTask.id
+  // Create a new task or update an existing task
+  const handleSaveTask = async (task: Task) => {
+    try {
+      const existingTask = tasks.some(
+        (item) => item.id === task.id
       )
+
+      const { id, createdAt, ...taskData } = task
+
+      let savedTask: Task
 
       if (existingTask) {
-        return currentTasks.map((task) =>
-          task.id === updatedTask.id ? updatedTask : task
+        savedTask = await updateTask(
+          id,
+          taskData as TaskFormData
         )
+
+        setTasks((currentTasks) =>
+          currentTasks.map((item) =>
+            item.id === savedTask.id ? savedTask : item
+          )
+        )
+      } else {
+        savedTask = await createTask(taskData as TaskFormData)
+
+        setTasks((currentTasks) => [
+          savedTask,
+          ...currentTasks,
+        ])
       }
-
-      return [updatedTask, ...currentTasks]
-    })
-  }
-
-  const handleStatusChange = (
-    id: string,
-    status: Task['status']
-  ) => {
-    setTasks((currentTasks) =>
-      currentTasks.map((task) =>
-        task.id === id ? { ...task, status } : task
-      )
-    )
-  }
-
-  const handleDeleteTask = (id: string) => {
-    setTasks((currentTasks) =>
-      currentTasks.filter((task) => task.id !== id)
-    )
-  }
-
-  const handlePreferenceChange = (
-    key: keyof SettingsPreferences,
-    enabled: boolean
-  ) => {
-    setSettingsPreferences((currentPreferences) => ({
-      ...currentPreferences,
-      [key]: enabled,
-    }))
-  }
-
-  const renderPage = () => {
-    switch (activePage) {
-      case 'Dashboard':
-        return <Dashboard onCreateNew={handleCreateNew} />
-
-      case 'Tasks':
-        return (
-          <Tasks
-            tasks={tasks}
-            onSaveTask={handleSaveTask}
-            onStatusChange={handleStatusChange}
-            onDelete={handleDeleteTask}
-            openCreateForm={openCreateForm}
-            onCreateFormOpened={() => setOpenCreateForm(false)}
-          />
-        )
-
-      case 'Analytics':
-        return <Analytics tasks={tasks} />
-
-      case 'Settings':
-        return (
-          <SettingsPage
-            preferences={settingsPreferences}
-            onPreferenceChange={handlePreferenceChange}
-          />
-        )
-
-      default:
-        return (
-          <section className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-            <h1 className="text-2xl font-bold text-slate-900">
-              {activePage}
-            </h1>
-
-            <p className="mt-2 text-sm text-slate-500">
-              This workspace module is planned for a future development phase.
-            </p>
-          </section>
-        )
+    } catch (error) {
+      console.error('Failed to save task:', error)
+      alert('Unable to save task. Please try again.')
     }
   }
 
+  // Update task status in MongoDB
+  const handleStatusChange = async (
+    id: string,
+    status: Task['status']
+  ) => {
+    try {
+      const updatedTask = await updateTask(id, { status })
+
+      setTasks((currentTasks) =>
+        currentTasks.map((task) =>
+          task.id === id ? updatedTask : task
+        )
+      )
+    } catch (error) {
+      console.error('Failed to update task status:', error)
+      alert('Unable to update task status.')
+    }
+  }
+
+  // Delete task from MongoDB
+  const handleDeleteTask = async (id: string) => {
+    try {
+      await deleteTask(id)
+
+      setTasks((currentTasks) =>
+        currentTasks.filter((task) => task.id !== id)
+      )
+    } catch (error) {
+      console.error('Failed to delete task:', error)
+      alert('Unable to delete task.')
+    }
+  }
+
+  const activeItem = location.pathname
+
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar activePage={activePage} onNavigate={handleNavigate} />
+      <Navbar />
 
       <div className="flex">
         <Sidebar
           isOpen={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
-          activeItem={activePage}
-          onNavigate={handleNavigate}
+          activeItem={activeItem}
+          onNavigate={navigate}
         />
 
         <main className="min-w-0 flex-1 px-4 py-8 md:px-8">
@@ -204,7 +144,51 @@ function App() {
             <SystemBanner />
           </div>
 
-          {renderPage()}
+          <Routes>
+            <Route
+              path="/"
+              element={<Dashboard onCreateNew={handleCreateNew} />}
+            />
+
+            <Route
+              path="/tasks"
+              element={
+                <Tasks
+                  tasks={tasks}
+                  onSaveTask={handleSaveTask}
+                  onStatusChange={handleStatusChange}
+                  onDelete={handleDeleteTask}
+                  openCreateForm={openCreateForm}
+                  onCreateFormOpened={() => setOpenCreateForm(false)}
+                />
+              }
+            />
+
+            <Route
+              path="/analytics"
+              element={<Analytics tasks={tasks} />}
+            />
+
+            <Route
+              path="/settings"
+              element={<Settings />}
+            />
+
+            <Route
+              path="*"
+              element={
+                <div className="rounded-2xl border bg-white p-8 text-center">
+                  <h1 className="text-2xl font-bold">Page not found</h1>
+                  <button
+                    onClick={() => navigate('/')}
+                    className="mt-4 rounded-lg bg-blue-600 px-5 py-2 text-white"
+                  >
+                    Back to Dashboard
+                  </button>
+                </div>
+              }
+            />
+          </Routes>
         </main>
       </div>
     </div>

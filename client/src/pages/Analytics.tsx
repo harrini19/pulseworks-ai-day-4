@@ -1,187 +1,277 @@
-import { useEffect, useState } from 'react'
-import { Activity, CheckCircle2, Clock3, RefreshCw } from 'lucide-react'
 
-import { fetchExternalTodoStats } from '../services/externalTodos'
-import type { ExternalTodoStats } from '../services/externalTodos'
+import { useEffect, useState } from 'react'
+import {
+  BarChart3,
+  CheckCircle2,
+  Clock,
+  ListTodo,
+  Server,
+  Database,
+} from 'lucide-react'
+
 import type { Task } from '../types/task'
+
+import {
+  fetchExternalTodos,
+  fetchBackendHealth,
+} from '../services/api'
 
 interface AnalyticsProps {
   tasks: Task[]
 }
 
-type ExternalDataState =
-  | { status: 'loading' }
-  | { status: 'success'; data: ExternalTodoStats }
-  | { status: 'error'; message: string }
-
 function Analytics({ tasks }: AnalyticsProps) {
-  const [externalData, setExternalData] = useState<ExternalDataState>({
-    status: 'loading',
-  })
-  const [refreshKey, setRefreshKey] = useState(0)
+  // Backend connection states
+  const [backendStatus, setBackendStatus] = useState('')
+  const [backendLoading, setBackendLoading] = useState(true)
 
+  // External API states
+  const [apiCount, setApiCount] = useState<number | null>(null)
+  const [apiLoading, setApiLoading] = useState(true)
+  const [apiError, setApiError] = useState('')
+
+  // Task statistics
+  const completed = tasks.filter(
+    t => t.status === 'Completed'
+  ).length
+
+  const inProgress = tasks.filter(
+    t => t.status === 'In Progress'
+  ).length
+
+  const pending = tasks.filter(
+    t => t.status === 'Todo'
+  ).length
+
+  const completionRate = tasks.length
+    ? Math.round((completed / tasks.length) * 100)
+    : 0
+
+  // Fetch external DummyJSON data
   useEffect(() => {
-    const controller = new AbortController()
+    let active = true
 
-    fetchExternalTodoStats(controller.signal)
-      .then((data) => setExternalData({ status: 'success', data }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) {
-          return
+    async function loadExternalData() {
+      try {
+        setApiLoading(true)
+        setApiError('')
+
+        const data = await fetchExternalTodos()
+
+        if (active) {
+          setApiCount(data.length)
         }
+      } catch {
+        if (active) {
+          setApiError(
+            'Unable to load external API data. Please try again.'
+          )
+        }
+      } finally {
+        if (active) {
+          setApiLoading(false)
+        }
+      }
+    }
 
-        setExternalData({
-          status: 'error',
-          message:
-            error instanceof Error
-              ? error.message
-              : 'Unable to load external analytics.',
-        })
-      })
+    loadExternalData()
 
-    return () => controller.abort()
-  }, [refreshKey])
+    return () => {
+      active = false
+    }
+  }, [])
 
-  const refreshExternalData = () => {
-    setExternalData({ status: 'loading' })
-    setRefreshKey((key) => key + 1)
-  }
+  // Check PulseWorks backend connection
+  useEffect(() => {
+    let active = true
 
-  const completedTasks = tasks.filter(
-    (task) => task.status === 'Completed'
-  ).length
-  const inProgressTasks = tasks.filter(
-    (task) => task.status === 'In Progress'
-  ).length
-  const todoTasks = tasks.filter((task) => task.status === 'Todo').length
+    async function checkBackend() {
+      try {
+        setBackendLoading(true)
+
+        const data = await fetchBackendHealth()
+
+        if (active) {
+          setBackendStatus(data.message)
+        }
+      } catch {
+        if (active) {
+          setBackendStatus('Backend connection failed')
+        }
+      } finally {
+        if (active) {
+          setBackendLoading(false)
+        }
+      }
+    }
+
+    checkBackend()
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  // Dashboard statistics
+  const stats = [
+    {
+      label: 'Total Tasks',
+      value: tasks.length,
+      icon: ListTodo,
+    },
+    {
+      label: 'Completed',
+      value: completed,
+      icon: CheckCircle2,
+    },
+    {
+      label: 'In Progress',
+      value: inProgress,
+      icon: Clock,
+    },
+    {
+      label: 'Pending',
+      value: pending,
+      icon: BarChart3,
+    },
+  ]
+
+  const backendConnected =
+    backendStatus === 'PulseWorks Backend API is running'
 
   return (
     <div className="space-y-7">
-      <header>
-        <p className="text-sm text-slate-500">Workspace insights</p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">Analytics</h1>
-        <p className="mt-2 text-sm text-slate-500">
-          A live summary of your local tasks and a separate external sample.
-        </p>
-      </header>
 
-      <section aria-labelledby="workspace-task-analytics">
-        <div className="mb-4 flex items-center gap-2">
-          <Activity size={18} className="text-indigo-600" />
-          <h2
-            id="workspace-task-analytics"
-            className="text-lg font-bold text-slate-900"
+      {/* Page Header */}
+      <div>
+        <h1 className="text-3xl font-bold text-slate-900">
+          Workspace Analytics
+        </h1>
+
+        <p className="mt-2 text-sm text-slate-500">
+          Monitor task performance and workspace activity.
+        </p>
+      </div>
+
+      {/* Task Statistics */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {stats.map(({ label, value, icon: Icon }) => (
+          <div
+            key={label}
+            className="rounded-2xl border bg-white p-5"
           >
-            Workspace tasks
+            <Icon className="text-blue-600" size={24} />
+
+            <p className="mt-4 text-sm text-slate-500">
+              {label}
+            </p>
+
+            <p className="mt-1 text-3xl font-bold text-slate-900">
+              {value}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {/* Task Completion Rate */}
+      <section className="rounded-2xl border bg-white p-6">
+        <h2 className="text-lg font-bold">
+          Task Completion Rate
+        </h2>
+
+        <p className="mt-2 text-3xl font-bold text-blue-600">
+          {completionRate}%
+        </p>
+
+        <div className="mt-4 h-3 overflow-hidden rounded-full bg-slate-100">
+          <div
+            className="h-full rounded-full bg-blue-600 transition-all"
+            style={{ width: `${completionRate}%` }}
+          />
+        </div>
+
+        <p className="mt-2 text-sm text-slate-500">
+          {completed} of {tasks.length} tasks completed
+        </p>
+      </section>
+
+      {/* Backend Connection Status */}
+      <section className="rounded-2xl border bg-white p-6">
+        <div className="flex items-center gap-3">
+          <Server className="text-blue-600" size={24} />
+
+          <h2 className="text-lg font-bold">
+            PulseWorks Backend Connection
           </h2>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          {[
-            { label: 'To do', value: todoTasks, icon: Clock3, color: 'text-amber-600' },
-            { label: 'In progress', value: inProgressTasks, icon: Activity, color: 'text-indigo-600' },
-            { label: 'Completed', value: completedTasks, icon: CheckCircle2, color: 'text-emerald-600' },
-          ].map(({ label, value, icon: Icon, color }) => (
-            <article
-              key={label}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-slate-500">{label}</p>
-                <Icon size={20} className={color} />
-              </div>
-              <p className="mt-3 text-3xl font-bold text-slate-900">{value}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+        {backendLoading ? (
+          <p className="mt-4 text-sm text-slate-500">
+            Checking backend connection...
+          </p>
+        ) : (
+          <div className="mt-4 flex items-center gap-2">
+            <span
+              className={`h-3 w-3 rounded-full ${
+                backendConnected
+                  ? 'bg-emerald-500'
+                  : 'bg-red-500'
+              }`}
+            />
 
-      <section
-        aria-labelledby="external-analytics"
-        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
-              External sample · DummyJSON
-            </p>
-            <h2
-              id="external-analytics"
-              className="mt-1 text-lg font-bold text-slate-900"
+            <p
+              className={`text-sm font-semibold ${
+                backendConnected
+                  ? 'text-emerald-600'
+                  : 'text-red-600'
+              }`}
             >
-              Public task data
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Aggregate counts only; these records are separate from your tasks.
+              {backendStatus}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={refreshExternalData}
-            disabled={externalData.status === 'loading'}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <RefreshCw
-              size={16}
-              className={externalData.status === 'loading' ? 'animate-spin' : ''}
-            />
-            Refresh
-          </button>
+        )}
+
+        <p className="mt-3 text-xs text-slate-500">
+          Backend URL: http://localhost:5000
+        </p>
+      </section>
+
+      {/* External API Integration */}
+      <section className="rounded-2xl border bg-white p-6">
+        <div className="flex items-center gap-3">
+          <Database className="text-blue-600" size={24} />
+
+          <h2 className="text-lg font-bold">
+            External API Integration
+          </h2>
         </div>
 
-        {externalData.status === 'loading' && (
-          <p role="status" className="mt-6 text-sm text-slate-500">
-            Loading external sample…
+        <p className="mt-1 text-sm text-slate-500">
+          Sample data retrieved from DummyJSON.
+        </p>
+
+        {apiLoading && (
+          <p className="mt-4 text-sm text-slate-500">
+            Loading external data...
           </p>
         )}
 
-        {externalData.status === 'error' && (
-          <div role="alert" className="mt-6 rounded-xl bg-rose-50 p-4">
-            <p className="text-sm font-medium text-rose-800">
-              Could not load external analytics.
-            </p>
-            <p className="mt-1 text-sm text-rose-700">
-              {externalData.message}
-            </p>
-            <button
-              type="button"
-              onClick={refreshExternalData}
-              className="mt-3 text-sm font-semibold text-rose-800 underline"
-            >
-              Try again
-            </button>
-          </div>
+        {apiError && (
+          <p
+            role="alert"
+            className="mt-4 text-sm text-red-600"
+          >
+            {apiError}
+          </p>
         )}
 
-        {externalData.status === 'success' && (
-          <>
-            <div className="mt-6 grid gap-4 sm:grid-cols-3">
-              <div className="rounded-xl bg-slate-50 p-4">
-                <p className="text-sm text-slate-500">Records in sample</p>
-                <p className="mt-2 text-2xl font-bold text-slate-900">
-                  {externalData.data.sampleSize}
-                </p>
-              </div>
-              <div className="rounded-xl bg-emerald-50 p-4">
-                <p className="text-sm text-emerald-700">Completed</p>
-                <p className="mt-2 text-2xl font-bold text-emerald-900">
-                  {externalData.data.completed}
-                </p>
-              </div>
-              <div className="rounded-xl bg-amber-50 p-4">
-                <p className="text-sm text-amber-700">Pending</p>
-                <p className="mt-2 text-2xl font-bold text-amber-900">
-                  {externalData.data.pending}
-                </p>
-              </div>
-            </div>
-            <p className="mt-4 text-xs text-slate-400">
-              DummyJSON reports {externalData.data.totalAvailable} public
-              records in total. Only the first 20 are requested.
-            </p>
-          </>
+        {!apiLoading && !apiError && (
+          <p className="mt-4 text-2xl font-bold text-emerald-600">
+            {apiCount} external todos retrieved successfully
+          </p>
         )}
       </section>
+
     </div>
   )
 }
